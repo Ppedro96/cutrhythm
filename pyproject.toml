@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cutrhythm"
+version = "0.1.0"
+description = "Mede o ritmo de edição de um vídeo: cortes, fala e texto na tela"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Pedro Vieira (Insight 360)" }]
+keywords = ["video", "editing", "pacing", "shot-detection", "reels", "shorts", "ffmpeg", "ocr", "pt-br"]
+
+[project.optional-dependencies]
+ocr = ["rapidocr>=3.10", "onnxruntime", "pillow"]
+
+[project.scripts]
+cutrhythm = "cutrhythm:main"
+
+[project.urls]
+Homepage = "https://github.com/Ppedro96/cutrhythm"
+
+[tool.setuptools]
+py-modules = ["cutrhythm"]

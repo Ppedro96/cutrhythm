@@ -7,9 +7,9 @@
 Precisa do ffmpeg. A fala vem de uma legenda .srt com o mesmo nome do vídeo (qualquer Whisper gera). O texto na
 tela precisa do RapidOCR (pip install "cutrhythm[ocr]"). Sem um deles, mede o que der e avisa.
 """
-import argparse, json, os, pathlib, re, shutil, statistics, subprocess, sys, tempfile
+import argparse, itertools, json, os, pathlib, re, shutil, statistics, subprocess, sys, tempfile
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 VIDEOS = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
 _ocr = None
 
@@ -34,13 +34,26 @@ def sonda(v):
     return {"duracao": round(float(d["format"]["duration"]), 2), "largura": w, "altura": h, "fps": round(num / den, 2) if den else 0}
 
 
-def cortes(v, limiar):
-    """Instantes em que a imagem troca de uma vez. É a nota de cena do ffmpeg, com o vídeo reduzido pra 320 px.
-    Dois avisos a menos de 0,1 s um do outro são o mesmo corte (clarão, quadro misturado)."""
-    r = run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(v), "-an", "-vf", f"scale=320:-2,select='gt(scene,{limiar})',showinfo", "-f", "null", "-"])
+def cortes(v, limiar=8.0, vezes=2.0):
+    """Instantes em que a imagem troca de uma vez, com o vídeo reduzido pra 320 px.
+    É corte quando o quadro muda pelo menos `limiar`% e pelo menos `vezes` vezes o que mudam os quadros até 0,11 s de cada
+    lado. Gesto e câmera na mão mudam vários quadros seguidos, corte muda um só. A nota de cena do ffmpeg olha só o quadro
+    anterior: depois de um quadro repetido (24 por segundo exportado em 30), qualquer movimento rápido parecia corte."""
+    r = run(["ffmpeg", "-v", "error", "-nostats", "-i", str(v), "-an", "-vf", "scale=320:-2,format=rgb24,scdet=t=100,metadata=print:file=-", "-f", "null", "-"])
+    q, t = [], 0.0                                    # [(instante, quanto mudou do quadro anterior, em %)]
+    for linha in r.stdout.splitlines():
+        if m := re.search(r"pts_time:\s*([0-9.]+)", linha):
+            t = float(m[1])
+        elif m := re.match(r"lavfi\.scd\.mafd=([0-9.]+)", linha):
+            q.append((t, float(m[1])))
+    if not q:
+        raise RuntimeError("o ffmpeg não mediu os quadros (precisa da versão 4.3 ou mais nova)")
     c = []
-    for t in map(float, re.findall(r"pts_time:\s*([0-9.]+)", r.stderr)):
-        if not c or t - c[-1] >= 0.1:
+    for i, (t, mudou) in enumerate(q):
+        if mudou < limiar or q[-1][0] - t < 0.17:     # a tela preta da saída não é corte
+            continue
+        perto = [x for lado in (reversed(q[:i]), q[i + 1:]) for _, x in itertools.takewhile(lambda y: abs(y[0] - t) <= 0.11, lado)]
+        if mudou >= vezes * max(perto, default=0) and (not c or t - c[-1] >= 0.1):
             c.append(t)
     return [round(t, 2) for t in c]
 
@@ -139,7 +152,7 @@ def texto_na_tela(qs):
             "texto_nos_3s": " | ".join(gancho)[:200], "texto_fixo": sorted(fixos)[:5]}
 
 
-def medir(v, srt=None, ocr=True, limiar=0.2):
+def medir(v, srt=None, ocr=True, limiar=8.0):
     v = pathlib.Path(v)
     m = {"video": v.name, **sonda(v)}
     dur, c = m["duracao"], cortes(v, limiar)
@@ -203,7 +216,7 @@ def main(argv=None):
     ap.add_argument("--comparar", action="store_true", help="recebe duas pastas (ou vídeos) e mostra a mediana de cada uma")
     ap.add_argument("--srt", help="legenda do vídeo, se não tiver o mesmo nome dele")
     ap.add_argument("--sem-ocr", action="store_true", help="não procura texto na tela (bem mais rápido)")
-    ap.add_argument("--limiar", type=float, default=0.2, help="quanto a imagem tem que mudar pra contar como corte, de 0 a 1 (padrão: 0.2)")
+    ap.add_argument("--limiar", type=float, default=8.0, help="quanto o quadro tem que mudar pra contar como corte, de 1 a 100%% (padrão: 8)")
     ap.add_argument("--json", action="store_true", help="saída em JSON, com o instante de cada corte")
     ap.add_argument("-h", "--ajuda", "--help", action="help", help="mostra isto")
     ap.add_argument("--versao", action="version", version=__version__, help="mostra a versão")
@@ -214,6 +227,8 @@ def main(argv=None):
         ap.error("--comparar pede duas pastas")
     if a.srt and (a.comparar or len(a.alvos) != 1 or pathlib.Path(a.alvos[0]).is_dir()):
         ap.error("--srt vale pra um vídeo só")
+    if not 1 <= a.limiar <= 100:
+        ap.error("--limiar vai de 1 a 100 (até a versão 0.1 ia de 0 a 1)")
     for prog in ("ffmpeg", "ffprobe"):
         if not shutil.which(prog):
             raise SystemExit(f"cutrhythm: falta o {prog} (https://ffmpeg.org)")

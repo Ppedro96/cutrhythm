@@ -49,6 +49,23 @@ class Cortes(Base):
         self.assertEqual((m["cortes"], m["primeiro_corte_s"], m["plano_medio_s"]), (0, None, 4))
         self.assertIn("Cortes: 0", c.mostrar(m))
 
+    def test_quadro_repetido_nao_vira_corte(self):
+        # barra branca varrendo a tela a 24 quadros por segundo, exportada em 30: 1 em cada 5 quadros é repetido
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=540x960:r=24:d=6", "-f", "lavfi", "-i", "color=white:s=200x960:r=24:d=6",
+                        "-filter_complex", "[0][1]overlay=x='170+300*sin(t*9)',fps=30", "-pix_fmt", "yuv420p", str(self.d / "a.mp4")], check=True)
+        self.assertEqual(c.medir(self.d / "a.mp4", ocr=False)["instantes"], [])
+
+    def test_corte_seco_no_meio_do_movimento(self):
+        # a barra anda devagar e salta de lugar aos 2 s e aos 4 s, com o mesmo fundo
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=gray:s=540x960:r=30:d=6", "-f", "lavfi", "-i", "color=white:s=140x960:r=30:d=6",
+                        "-filter_complex", "[0][1]overlay=x='t*20+if(between(t,1.99,3.98),220,0)'", "-pix_fmt", "yuv420p", str(self.d / "a.mp4")], check=True)
+        m = c.medir(self.d / "a.mp4", ocr=False)
+        self.assertEqual([round(t) for t in m["instantes"]], [2, 4])
+
+    def test_tela_preta_da_saida_nao_e_corte(self):
+        faz(self.d / "a.mp4", [("red", 2), ("blue", 2), ("black", 0.1)])
+        self.assertEqual(c.medir(self.d / "a.mp4", ocr=False)["instantes"], [2])
+
     def test_video_gravado_de_lado_no_celular(self):
         faz(self.d / "a.mp4", [("red", 1)])
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "90", "-i", str(self.d / "a.mp4"), "-c", "copy", str(self.d / "b.mp4")], check=True)
@@ -112,7 +129,7 @@ class Linha(Base):
         self.assertEqual((r, json.loads(o)[0]["cortes"]), (0, 1))
 
     def test_erros_de_uso(self):
-        for a in ([], ["--comparar", "x"], ["--srt", "x.srt", "a", "b"]):
+        for a in ([], ["--comparar", "x"], ["--srt", "x.srt", "a", "b"], ["--limiar", "0.2", "a"]):
             with self.assertRaises(SystemExit) as s:
                 self.roda(*a)
             self.assertEqual(s.exception.code, 2)

@@ -23,7 +23,7 @@ Roda na sua máquina, sem mandar o vídeo pra lugar nenhum.
 
 ## Instalar
 
-Python 3.10 ou mais novo e o [ffmpeg](https://ffmpeg.org).
+Python 3.10 ou mais novo e o [ffmpeg](https://ffmpeg.org) 4.3 ou mais novo.
 
 ```bash
 pip install "cutrhythm[ocr] @ git+https://github.com/Ppedro96/cutrhythm"
@@ -52,19 +52,25 @@ A comparação sai como tabela em Markdown:
 
 ## O que cada número quer dizer
 
-- **Corte:** a imagem troca de uma vez, pela nota de cena do ffmpeg.
+- **Corte:** a imagem troca de uma vez. O quadro tem que mudar pelo menos 8% e pelo menos o dobro do que mudam os quadros logo antes e logo depois. Gesto e câmera na mão mexem em vários quadros seguidos, corte mexe em um só.
 - **Plano médio:** duração do vídeo dividida pelo número de planos.
 - **Fala:** soma dos trechos da legenda. Trecho em cima de trecho conta uma vez só.
 - **Texto na tela:** olha 2 quadros por segundo até os 3 s, depois 1 por segundo, por até 90 s. A letra maior de cada quadro vale como legenda. O que aparece em 60% dos quadros ou mais, como o seu @, entra como fixo e fica fora da conta.
 
 ## Quanto acerta nos cortes
 
-Rodamos em 54 vídeos curtos e longos de redes sociais, 47 minutos no total. Não temos a contagem feita à mão, então comparamos com os dois detectores do [PySceneDetect](https://github.com/Breakthrough/PySceneDetect):
+Rodamos em 54 vídeos curtos e longos de redes sociais, 47 minutos no total. Não temos a contagem deles feita à mão, então comparamos com os dois detectores do [PySceneDetect](https://github.com/Breakthrough/PySceneDetect):
 
-- Dos 340 cortes em que os dois concordam, ele achou 288 (85%).
-- Dos 376 que ele marcou, 14 nenhum dos dois marcou.
+| | achou, dos 341 cortes em que os dois concordam | marcou | nenhum dos dois marcou |
+|---|---|---|---|
+| 0.2.0 | 292 (86%) | 359 | 7 |
+| 0.1.0 | 288 (84%) | 376 | 13 |
 
-Olhando uma amostra: perde troca entre duas telas escuras parecidas e corte seco na mesma pessoa, e às vezes conta a mão passando rápido perto da câmera. Pra pegar mais cortes, `--limiar 0.12`, que também traz bem mais alarme falso (uns 3 em cada 10). Se você precisa só dos cortes, o PySceneDetect é a ferramenta certa.
+A diferença maior aparece em vídeo gravado a 24 quadros por segundo e exportado em 30, que fica com quadro repetido. Num deles, a 0.1.0 marcava 35 cortes e 25 eram gesto. Agora marca 24, com 4 gestos.
+
+Quatro vídeos foram conferidos quadro a quadro: ele achou 55 de 56 cortes. São os mesmos vídeos usados pra ajustar a regra, então nos seus pode acertar menos.
+
+O que ele ainda erra: perde troca entre duas telas escuras e transição com efeito (zoom, borrão, círculo abrindo), e às vezes conta um gesto muito brusco. Com `--limiar 5` acha um pouco mais (89%) e traz bem mais alarme falso: 55 dos 461 que marca. Se você precisa só dos cortes, o PySceneDetect é a ferramenta certa.
 
 ## Limites
 
@@ -80,7 +86,7 @@ Olhando uma amostra: perde troca entre duas telas escuras parecidas e corte seco
 python -m unittest -v testes/test_cutrhythm.py
 ```
 
-São 13 testes. Eles fazem os vídeos de prova na hora, com corte e texto em lugar conhecido.
+São 16 testes. Eles fazem os vídeos de prova na hora, com corte e texto em lugar conhecido.
 
 ## De onde veio
 

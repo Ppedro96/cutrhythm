@@ -8,7 +8,7 @@ Everything runs on your machine. Output and option names are in Portuguese.
 
 ## Install
 
-Python 3.10 or newer and [ffmpeg](https://ffmpeg.org).
+Python 3.10 or newer and [ffmpeg](https://ffmpeg.org) 4.3 or newer.
 
 ```bash
 pip install "cutrhythm[ocr] @ git+https://github.com/Ppedro96/cutrhythm"
@@ -38,7 +38,13 @@ Speech comes from an `.srt` with the same name as the video (or `--srt file`). A
 
 ## How good is the cut detection
 
-54 social media videos, 47 minutes. We have no hand count, so we compared with the two [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) detectors. Of the 340 cuts both agree on, it found 288 (85%). Of the 376 it reported, 14 were in neither. It misses changes between two similar dark screens and jump cuts on the same person, and may count a hand moving fast near the camera. `--limiar 0.12` finds more cuts and many more false alarms (about 3 in 10). If cuts are all you need, use PySceneDetect.
+54 social media videos, 47 minutes. A frame counts as a cut when it changes at least 8% and at least twice as much as the frames right before and after it. Gestures and handheld shake change several frames in a row, a cut changes one.
+
+We have no hand count for all of them, so we compared with the two [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) detectors. Of the 341 cuts both agree on, it found 292 (86%). Of the 359 it reported, 7 were in neither. Four videos were checked frame by frame: it found 55 of 56 cuts. The rule was tuned on those same four, so expect less on yours.
+
+Version 0.1.0 took fast gestures for cuts in 24 fps footage exported at 30 fps, which has repeated frames. In one video it reported 35 cuts and 25 were gestures. Now it reports 24, with 4 gestures.
+
+It still misses changes between two dark screens and transitions with effects (zoom, blur, iris), and may count a very abrupt gesture. `--limiar 5` finds a few more cuts (89%) and many more false alarms (55 of 461). If cuts are all you need, use PySceneDetect.
 
 ## Limits
 
